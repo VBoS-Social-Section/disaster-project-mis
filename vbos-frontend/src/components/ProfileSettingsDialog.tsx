@@ -1,5 +1,6 @@
 /**
- * Profile settings: auto-lock timeout and 4-digit PIN setup.
+ * Profile settings: account password, auto-lock timeout and 4-digit PIN setup.
+ * Open to every signed-in user — changing your own password needs no staff rights.
  */
 import { useState, useCallback } from "react";
 import {
@@ -21,8 +22,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useLockStore, AUTO_LOCK_OPTIONS, type AutoLockMinutes } from "@/store/lock-store";
+import { changePassword } from "@/api/profile";
 import { toast } from "@/utils/toast";
-import { LuLock, LuShield } from "react-icons/lu";
+import { LuKeyRound, LuLock, LuShield } from "react-icons/lu";
 
 type ProfileSettingsDialogProps = {
   isOpen: boolean;
@@ -40,6 +42,37 @@ export function ProfileSettingsDialog({ isOpen, onClose }: ProfileSettingsDialog
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [isSavingPin, setIsSavingPin] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
+
+  const handleChangePassword = useCallback(async () => {
+    if (newPassword.length < 8) {
+      toast.error("Password too short", "Use at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("Passwords don't match", "Enter the same new password in both fields.");
+      return;
+    }
+    setIsSavingPassword(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      toast.success("Password changed", "Use your new password next time you sign in.");
+    } catch (e) {
+      toast.error(
+        "Failed to change password",
+        e instanceof Error ? e.message : String(e),
+      );
+    } finally {
+      setIsSavingPassword(false);
+    }
+  }, [currentPassword, newPassword, confirmPassword]);
 
   const handleSavePin = useCallback(async () => {
     if (newPin.length !== 4 || !/^\d{4}$/.test(newPin)) {
@@ -81,6 +114,11 @@ export function ProfileSettingsDialog({ isOpen, onClose }: ProfileSettingsDialog
     [setAutoLockTimeout, pinHash]
   );
 
+  const canChangePassword =
+    currentPassword.length > 0 &&
+    newPassword.length >= 8 &&
+    newPassword === confirmPassword;
+
   const pinDirty = newPin || confirmPin;
   const canSavePin = newPin.length === 4 && confirmPin.length === 4 && newPin === confirmPin;
 
@@ -93,11 +131,56 @@ export function ProfileSettingsDialog({ isOpen, onClose }: ProfileSettingsDialog
             Profile & security
           </DialogTitle>
           <DialogDescription>
-            Configure auto-lock and unlock PIN for your session.
+            Change your password, and configure auto-lock and the unlock PIN for
+            your session.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-6">
+          {/* Account password */}
+          <div className="flex flex-col gap-2">
+            <Label className="flex items-center gap-2">
+              <LuKeyRound className="size-4" />
+              Account password
+            </Label>
+            <Input
+              type="password"
+              autoComplete="current-password"
+              placeholder="Current password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              aria-label="Current password"
+            />
+            <Input
+              type="password"
+              autoComplete="new-password"
+              placeholder="New password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              aria-label="New password"
+            />
+            <Input
+              type="password"
+              autoComplete="new-password"
+              placeholder="Confirm new password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              aria-label="Confirm new password"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                At least 8 characters. You stay signed in on this device.
+              </p>
+              <Button
+                size="sm"
+                onClick={handleChangePassword}
+                disabled={!canChangePassword || isSavingPassword}
+              >
+                {isSavingPassword ? "Saving…" : "Change"}
+              </Button>
+            </div>
+          </div>
+
           {/* Auto-lock timeout */}
           <div className="flex flex-col gap-2">
             <Label htmlFor="auto-lock">Auto-lock after inactivity</Label>
